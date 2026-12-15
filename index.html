@@ -1,0 +1,1797 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+/* base da página (no Claude esta parte é adicionada pela plataforma) */
+:root { color-scheme: light; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+body { margin: 0; font: 14px system-ui, sans-serif; }
+img { max-width: 100%; }
+[hidden] { display: none !important; }
+</style>
+<title>Sudoku em Grafos</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap">
+<style>
+/* Tema "mapa de metrô": cada número de 1 a 9 é uma linha do mapa e tem a sua cor.
+   Layout: tabuleiro à esquerda e controles à direita; abaixo vêm o desenho do grafo e a comparação. */
+:root {
+  --bg: #F4F6F8;
+  --surface: #FFFFFF;
+  --fg: #101820;
+  --muted: #55616D;
+  --line: #D3D9E0;
+  --line-strong: #101820;
+  --accent: #101820;
+  --accent-fg: #FFFFFF;
+  --focus: #1F77D0;
+  --ok: #1B7F4B;
+  --bad: #B3261E;
+  --clue-bg: #E3E8F0;
+  --user: #2B50B8;
+  /* as nove linhas do mapa (a cor de cada número) e a cor do texto sobre cada uma */
+  --l1: #D62F3A; --t1: #FFFFFF;
+  --l2: #F28C28; --t2: #101820;
+  --l3: #F2C318; --t3: #101820;
+  --l4: #7CB342; --t4: #101820;
+  --l5: #008C86; --t5: #FFFFFF;
+  --l6: #1F77D0; --t6: #FFFFFF;
+  --l7: #5E4BB5; --t7: #FFFFFF;
+  --l8: #B83A9C; --t8: #FFFFFF;
+  --l9: #7A5A44; --t9: #FFFFFF;
+  --font-head: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --font-body: 'Barlow', system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0E141B;
+    --surface: #16202A;
+    --fg: #EEF2F6;
+    --muted: #9AA7B4;
+    --line: #2B3744;
+    --line-strong: #C9D3DD;
+    --accent: #EEF2F6;
+    --accent-fg: #0E141B;
+    --focus: #6FB0FF;
+    --ok: #5BD58D;
+    --bad: #FF8A80;
+    --clue-bg: #222F3C;
+    --user: #8FB0FF;
+    --l1: #F0555C; --t1: #0E141B;
+    --l2: #F59A3C; --t2: #0E141B;
+    --l3: #F5CB2F; --t3: #0E141B;
+    --l4: #8FC856; --t4: #0E141B;
+    --l5: #22B8B0; --t5: #0E141B;
+    --l6: #4A93E8; --t6: #0E141B;
+    --l7: #8B79DB; --t7: #0E141B;
+    --l8: #DA63BF; --t8: #0E141B;
+    --l9: #A98366; --t9: #0E141B;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0E141B;
+  --surface: #16202A;
+  --fg: #EEF2F6;
+  --muted: #9AA7B4;
+  --line: #2B3744;
+  --line-strong: #C9D3DD;
+  --accent: #EEF2F6;
+  --accent-fg: #0E141B;
+  --focus: #6FB0FF;
+  --ok: #5BD58D;
+  --bad: #FF8A80;
+  --clue-bg: #222F3C;
+  --user: #8FB0FF;
+  --l1: #F0555C; --t1: #0E141B;
+  --l2: #F59A3C; --t2: #0E141B;
+  --l3: #F5CB2F; --t3: #0E141B;
+  --l4: #8FC856; --t4: #0E141B;
+  --l5: #22B8B0; --t5: #0E141B;
+  --l6: #4A93E8; --t6: #0E141B;
+  --l7: #8B79DB; --t7: #0E141B;
+  --l8: #DA63BF; --t8: #0E141B;
+  --l9: #A98366; --t9: #0E141B;
+  color-scheme: dark;
+}
+
+/* Todo elemento com data-d="N" (célula, vértice do grafo, tecla, selo) recebe a cor da linha N. */
+[data-d="1"] { --c: var(--l1); --on: var(--t1); }
+[data-d="2"] { --c: var(--l2); --on: var(--t2); }
+[data-d="3"] { --c: var(--l3); --on: var(--t3); }
+[data-d="4"] { --c: var(--l4); --on: var(--t4); }
+[data-d="5"] { --c: var(--l5); --on: var(--t5); }
+[data-d="6"] { --c: var(--l6); --on: var(--t6); }
+[data-d="7"] { --c: var(--l7); --on: var(--t7); }
+[data-d="8"] { --c: var(--l8); --on: var(--t8); }
+[data-d="9"] { --c: var(--l9); --on: var(--t9); }
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.5;
+  padding-block: 28px 44px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1000px; margin: 0 auto; }
+.btn:focus-visible, input:focus-visible, select:focus-visible, .key:focus-visible, .ib:focus-visible, .board:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Cabeçalho */
+.top { margin-bottom: 26px; }
+.top-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 8px; }
+h1 {
+  font-family: var(--font-head);
+  font-weight: 700;
+  font-size: clamp(36px, 8vw, 56px);
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  margin: 0;
+}
+.linhas { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.linhas li {
+  display: grid; place-items: center;
+  width: 30px; height: 30px; border-radius: 50%;
+  background: var(--c); color: var(--on);
+  font: 700 18px/1 var(--font-head);
+}
+.lede { margin: 0; max-width: 58ch; color: var(--muted); text-wrap: pretty; }
+.rota {
+  height: 8px; margin-top: 18px; border-radius: 4px;
+  background: linear-gradient(90deg,
+    var(--l1) 0 11.11%, var(--l2) 11.11% 22.22%, var(--l3) 22.22% 33.33%,
+    var(--l4) 33.33% 44.44%, var(--l5) 44.44% 55.55%, var(--l6) 55.55% 66.66%,
+    var(--l7) 66.66% 77.77%, var(--l8) 77.77% 88.88%, var(--l9) 88.88% 100%);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 32px;
+  align-items: start;
+}
+@media (max-width: 800px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+}
+
+/* Tabuleiro */
+.board {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  aspect-ratio: 1;
+  width: 100%;
+  max-width: 560px;
+  border: 3px solid var(--line-strong);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface);
+}
+.cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  font-family: var(--font-head);
+  font-weight: 600;
+  font-size: 7cqw;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  user-select: none;
+}
+.cell.tr { border-right: 3px solid var(--line-strong); }
+.cell.nr { border-right: 0; }
+.cell.tb { border-bottom: 3px solid var(--line-strong); }
+.cell.nb { border-bottom: 0; }
+/* Pista: vértice pré-colorido, cor cheia. Cor encontrada: fundo suave com moldura da cor.
+   Jogada do usuário: fundo branco com moldura da cor. */
+.cell[data-kind="clue"] { background: var(--c); color: var(--on); font-weight: 700; }
+.cell[data-kind="found"] { background: color-mix(in srgb, var(--c) 36%, var(--surface)); box-shadow: inset 0 0 0 2px var(--c); }
+.cell[data-kind="user"] { box-shadow: inset 0 0 0 3px var(--c); }
+.cell.forced { background: color-mix(in srgb, var(--c) 62%, var(--surface)); }
+/* Camadas por cima da célula: ::before = listras (conflito, jogada desfeita); ::after = molduras. */
+.cell::before, .cell::after { content: ''; position: absolute; inset: 0; pointer-events: none; }
+.cell.conf::before, .cell.ghost::before {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--fg) 34%, transparent) 0 3px, transparent 3px 8px);
+}
+.cell.ghost { text-decoration: line-through; text-decoration-thickness: 3px; }
+.cell.vz::after { border: 2px dotted color-mix(in srgb, var(--fg) 50%, transparent); }
+.cell.sel::after, .cell.cur::after { border: 3px solid var(--fg); box-shadow: inset 0 0 0 2px var(--surface); }
+
+@keyframes pop { from { opacity: 0; transform: scale(0.7); } to { opacity: 1; transform: none; } }
+.board.anim .cell[data-kind="found"] { animation: pop 0.3s ease-out both; animation-delay: var(--delay, 0ms); }
+@media (prefers-reduced-motion: reduce) {
+  .board.anim .cell[data-kind="found"] { animation: none; }
+}
+
+.legend { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 14px; color: var(--muted); font-size: 14px; }
+.legend span { display: inline-flex; align-items: center; gap: 8px; }
+.chip {
+  display: inline-grid; place-items: center;
+  width: 28px; height: 28px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--fg);
+  font: 600 18px/1 var(--font-head); font-style: normal; font-variant-numeric: tabular-nums;
+}
+.chip.clue { background: var(--c); color: var(--on); border-color: transparent; font-weight: 700; }
+.chip.found { background: color-mix(in srgb, var(--c) 36%, var(--surface)); box-shadow: inset 0 0 0 2px var(--c); border-color: transparent; }
+.chip.user { box-shadow: inset 0 0 0 3px var(--c); border-color: transparent; }
+
+/* Painel de controles */
+.panel { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.block { display: flex; flex-direction: column; gap: 10px; }
+.block + .block { border-top: 1px solid var(--line); padding-top: 18px; }
+.label-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-weight: 600; }
+.label-row output { font-family: var(--font-head); font-size: 36px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+input[type="range"] { width: 100%; accent-color: var(--accent); min-height: 32px; margin: 0; }
+.scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field label { font-weight: 600; }
+select {
+  min-height: 46px; padding: 0 12px;
+  font: 500 16px var(--font-body);
+  color: var(--fg); background: var(--surface);
+  border: 2px solid var(--line-strong); border-radius: 12px;
+}
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.btn {
+  min-height: 48px; padding: 0 16px;
+  font: 600 16px var(--font-body);
+  color: var(--fg);
+  background: var(--surface);
+  border: 2px solid var(--line-strong);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.btn:hover { background: color-mix(in srgb, var(--fg) 8%, var(--surface)); }
+.btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.btn.primary:hover { background: var(--accent); filter: brightness(1.2); }
+.btn.wide { grid-column: 1 / -1; }
+.btn:disabled { opacity: 0.55; cursor: progress; }
+.stats { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 0; }
+.stats dt { color: var(--muted); }
+.stats dd { margin: 0; text-align: right; font-family: var(--font-head); font-weight: 600; font-size: 20px; font-variant-numeric: tabular-nums; }
+.stats dd.ok { color: var(--ok); }
+.stats dd.bad { color: var(--bad); }
+#status { margin: 0; min-height: 3em; color: var(--muted); font-size: 14px; text-wrap: pretty; }
+.graph-info { margin: 0; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.graph-info strong { color: var(--fg); font-weight: 600; }
+
+/* Visualização passo a passo */
+.player { display: flex; flex-direction: column; gap: 12px; max-width: 560px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.player[hidden] { display: none; }
+.player-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ib {
+  display: grid; place-items: center; width: 46px; height: 46px; padding: 0;
+  color: var(--fg); background: var(--surface);
+  border: 2px solid var(--line-strong); border-radius: 12px; cursor: pointer;
+}
+.ib:hover { background: color-mix(in srgb, var(--fg) 8%, var(--surface)); }
+.ib:disabled { opacity: 0.4; cursor: default; }
+.ib.play { width: 68px; color: var(--accent-fg); background: var(--accent); border-color: var(--accent); }
+.ib.play:hover { background: var(--accent); filter: brightness(1.2); }
+.player input[type="range"] { width: 100%; min-height: 28px; }
+.speed { display: grid; grid-template-columns: auto minmax(0, 1fr) 6.5em; gap: 12px; align-items: center; }
+.speed label { font-weight: 600; }
+.speed output { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.ptxt { margin: 0; min-height: 3em; font-weight: 500; text-wrap: pretty; }
+.pcont { margin: 0; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+
+/* Jogar manualmente */
+.pad { display: flex; flex-direction: column; gap: 12px; max-width: 560px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.pad[hidden] { display: none; }
+.keys { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.key {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  min-height: 60px; padding: 4px;
+  font-family: var(--font-body); color: var(--fg); background: var(--surface);
+  border: 2px solid var(--line-strong); border-radius: 12px; cursor: pointer;
+}
+.key[data-d] { border-top: 8px solid var(--c); }
+.key:hover { background: color-mix(in srgb, var(--fg) 8%, var(--surface)); }
+.key .kd { font: 700 26px/1 var(--font-head); font-variant-numeric: tabular-nums; }
+.key .kr { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.key.zero .kd, .key.zero .kr { opacity: 0.45; }
+.key.erase .kd { font: 600 16px/1 var(--font-body); }
+.pad-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+
+/* Desenho do grafo */
+.graph-sec { margin-top: 44px; padding-top: 28px; border-top: 1px solid var(--line); }
+.graph-wrap { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr); gap: 32px; align-items: start; margin-top: 18px; }
+@media (max-width: 800px) { .graph-wrap { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
+#graphSvg { display: block; width: 100%; height: auto; max-width: 560px; }
+.g-fundo { fill: none; stroke: var(--fg); stroke-opacity: 0.09; stroke-width: 0.7; }
+.g-foco line { stroke: var(--c, var(--fg)); stroke-width: 2.4; stroke-linecap: round; }
+.g-foco line.igual { stroke: var(--fg); stroke-width: 2.4; stroke-dasharray: 5 4; }
+.g-bloco { fill: var(--muted); font: 600 15px var(--font-head); text-anchor: middle; dominant-baseline: central; }
+.gnode { cursor: pointer; outline: none; }
+.gnode circle { fill: var(--surface); stroke: var(--line-strong); stroke-opacity: 0.35; stroke-width: 1.4; }
+.gnode text { fill: var(--fg); font: 700 10.5px var(--font-head); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.gnode[data-kind="clue"] circle { fill: var(--c); stroke: var(--fg); stroke-opacity: 1; stroke-width: 1.6; }
+.gnode[data-kind="clue"] text { fill: var(--on); }
+.gnode[data-kind="found"] circle { fill: color-mix(in srgb, var(--c) 36%, var(--surface)); stroke: var(--c); stroke-opacity: 1; stroke-width: 2.4; }
+.gnode[data-kind="user"] circle { stroke: var(--c); stroke-opacity: 1; stroke-width: 3.2; }
+.gnode.conf circle { stroke: var(--fg); stroke-opacity: 1; stroke-dasharray: 3 2; stroke-width: 2.6; }
+.gnode.viz circle { stroke: var(--fg); stroke-opacity: 1; stroke-width: 2.4; }
+.gnode.foco circle { stroke: var(--fg); stroke-opacity: 1; stroke-width: 4.5; }
+.gnode:focus-visible circle { stroke: var(--focus); stroke-opacity: 1; stroke-width: 4.5; }
+.tem-foco .gnode:not(.viz):not(.foco) { opacity: 0.4; }
+@media (max-width: 600px) { .gnode text { display: none; } }
+.key-list { display: flex; flex-direction: column; gap: 12px; margin: 10px 0 0; padding: 0; list-style: none; color: var(--muted); font-size: 15px; }
+.key-list li { display: flex; align-items: center; gap: 12px; }
+.key-list .chip { flex: none; }
+.key-list .traco { flex: none; width: 28px; height: 0; border-top: 3px dashed var(--fg); }
+.key-list .fio { flex: none; width: 28px; height: 3px; border-radius: 2px; background: var(--l6); }
+
+/* Comparação de algoritmos */
+.compare { margin-top: 44px; padding-top: 28px; border-top: 1px solid var(--line); }
+h2 { font-family: var(--font-head); font-weight: 700; font-size: 32px; line-height: 1.1; letter-spacing: 0.01em; margin: 0 0 8px; }
+h3.sub { font-family: var(--font-head); font-weight: 700; font-size: 22px; line-height: 1.1; margin: 30px 0 6px; }
+.sub-lede { margin: 0; color: var(--muted); font-size: 15px; max-width: 64ch; text-wrap: pretty; }
+.cmp-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 12px; }
+.cmp-actions.solo { margin: 12px 0 4px; }
+.cmp-actions .btn { min-width: 220px; }
+#cmpStatus, #cmpStatus2 { margin: 0 0 12px; color: var(--muted); min-height: 1.5em; text-wrap: pretty; }
+.table-scroll { overflow-x: auto; }
+table.cmp { border-collapse: collapse; width: 100%; min-width: 600px; font-variant-numeric: tabular-nums; }
+.cmp th, .cmp td { text-align: left; vertical-align: top; padding: 12px 16px 12px 0; border-bottom: 1px solid var(--line); }
+.cmp th { font-size: 14px; font-weight: 600; color: var(--muted); }
+.cmp .num { text-align: right; }
+.cmp td.num { font-family: var(--font-head); font-weight: 600; font-size: 21px; min-width: 120px; }
+.cmp .nome { font-weight: 600; }
+.cmp .desc { color: var(--muted); font-size: 14px; max-width: 34ch; }
+.cmp tr.sel-row td { background: color-mix(in srgb, var(--fg) 7%, transparent); }
+.bar { height: 6px; margin-top: 8px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--l6); }
+.bar.bad i { background: var(--bad); }
+.tag { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 14px; font-weight: 600; border: 1px solid currentColor; }
+.tag.ok { color: var(--ok); }
+.tag.bad { color: var(--bad); }
+.calc { color: var(--muted); font-family: var(--font-body); font-size: 15px; font-weight: 400; }
+.dots { display: inline-block; min-width: 1.3em; text-align: left; }
+.note { margin: 14px 0 0; color: var(--muted); font-size: 14px; max-width: 80ch; text-wrap: pretty; }
+
+/* Seletor de visual */
+.top-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
+.seg { display: inline-flex; border: 2px solid var(--line-strong); border-radius: 12px; overflow: hidden; }
+.seg button {
+  min-height: 38px; padding: 0 16px;
+  font: 600 15px var(--font-body); color: var(--fg); background: var(--surface);
+  border: 0; cursor: pointer;
+}
+.seg button + button { border-left: 2px solid var(--line-strong); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); }
+.seg button:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+
+/* Textos que mudam com o visual */
+.so-numeros { display: none; }
+:root[data-visual="numeros"] .so-cores { display: none; }
+:root[data-visual="numeros"] .so-numeros { display: inline; }
+
+/* Visual "números": só dígitos, sem uma cor para cada número. Sobrescreve o tema de cores. */
+:root[data-visual="numeros"] {
+  --bg: #EDF0F5;
+  --fg: #14202B;
+  --muted: #566574;
+  --line: #C9D1DC;
+  --line-strong: #14202B;
+  --accent: #07675F;
+  --accent-fg: #FFFFFF;
+  --focus: #07675F;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-visual="numeros"]:not([data-theme="light"]) {
+    --bg: #0F161D;
+    --surface: #17212B;
+    --fg: #E6ECF2;
+    --muted: #93A2B1;
+    --line: #2C3946;
+    --line-strong: #8FA1B3;
+    --accent: #5ADBCB;
+    --accent-fg: #06201D;
+    --focus: #5ADBCB;
+  }
+}
+:root[data-visual="numeros"][data-theme="dark"] {
+  --bg: #0F161D;
+  --surface: #17212B;
+  --fg: #E6ECF2;
+  --muted: #93A2B1;
+  --line: #2C3946;
+  --line-strong: #8FA1B3;
+  --accent: #5ADBCB;
+  --accent-fg: #06201D;
+  --focus: #5ADBCB;
+}
+:root[data-visual="numeros"] .linhas,
+:root[data-visual="numeros"] .rota { display: none; }
+:root[data-visual="numeros"] .cell { font-size: 6.2cqw; font-weight: 500; }
+:root[data-visual="numeros"] .cell[data-kind="clue"] { background: var(--clue-bg); color: var(--fg); font-weight: 700; }
+:root[data-visual="numeros"] .cell[data-kind="found"] { background: transparent; box-shadow: none; color: var(--accent); }
+:root[data-visual="numeros"] .cell[data-kind="user"] { box-shadow: none; color: var(--user); }
+:root[data-visual="numeros"] .cell.forced { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+:root[data-visual="numeros"] .cell.conf,
+:root[data-visual="numeros"] .cell.ghost { background: color-mix(in srgb, var(--bad) 16%, var(--surface)); color: var(--bad); }
+:root[data-visual="numeros"] .cell.conf::before,
+:root[data-visual="numeros"] .cell.ghost::before { background: none; }
+:root[data-visual="numeros"] .chip.clue { background: var(--clue-bg); color: var(--fg); border-color: var(--line); }
+:root[data-visual="numeros"] .chip.found { background: var(--surface); color: var(--accent); box-shadow: none; border-color: var(--line); }
+:root[data-visual="numeros"] .chip.user { color: var(--user); box-shadow: none; border-color: var(--line); }
+:root[data-visual="numeros"] .key[data-d] { border-top: 2px solid var(--line-strong); }
+:root[data-visual="numeros"] .bar i { background: var(--accent); }
+:root[data-visual="numeros"] .g-foco line { stroke: var(--accent); }
+:root[data-visual="numeros"] .key-list .fio { background: var(--accent); }
+:root[data-visual="numeros"] .gnode[data-kind="clue"] circle { fill: var(--clue-bg); stroke: var(--fg); }
+:root[data-visual="numeros"] .gnode[data-kind="clue"] text { fill: var(--fg); }
+:root[data-visual="numeros"] .gnode[data-kind="found"] circle { fill: var(--surface); stroke: var(--accent); }
+:root[data-visual="numeros"] .gnode[data-kind="found"] text { fill: var(--accent); }
+:root[data-visual="numeros"] .gnode[data-kind="user"] circle { stroke: var(--user); }
+:root[data-visual="numeros"] .gnode[data-kind="user"] text { fill: var(--user); }
+
+
+/* ===== IDENTIDADE VISUAL: LABORATÓRIO TECNOLÓGICO ===== */
+:root {
+  color-scheme: dark;
+  --bg: #090F18;
+  --surface: #111C2A;
+  --fg: #E8F0FA;
+  --muted: #91A3B8;
+  --line: #26384B;
+  --line-strong: #52708B;
+  --accent: #39D5E8;
+  --accent-fg: #06151D;
+  --focus: #55E4F2;
+  --ok: #55D6A1;
+  --bad: #FF7185;
+  --clue-bg: #25364A;
+  --user: #B69AFF;
+  --l1: #FF647C; --t1: #180A10;
+  --l2: #FFAA5B; --t2: #201006;
+  --l3: #F5D66D; --t3: #201A05;
+  --l4: #A6DE75; --t4: #10200A;
+  --l5: #42D6B4; --t5: #052018;
+  --l6: #48C8F2; --t6: #041A25;
+  --l7: #8D9BFF; --t7: #0B1028;
+  --l8: #C18BFF; --t8: #1A0A2A;
+  --l9: #F18BD0; --t9: #26091D;
+  --font-head: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --font-body: 'Barlow', system-ui, sans-serif;
+}
+:root[data-theme="light"], :root[data-visual="numeros"] {
+  color-scheme: dark;
+  --bg: #090F18; --surface: #111C2A; --fg: #E8F0FA; --muted: #91A3B8;
+  --line: #26384B; --line-strong: #52708B; --accent: #39D5E8; --accent-fg: #06151D;
+  --focus: #55E4F2; --ok: #55D6A1; --bad: #FF7185; --clue-bg: #25364A; --user: #B69AFF;
+}
+body {
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(31, 112, 150, .18), transparent 34rem),
+    radial-gradient(ellipse at 95% 24%, rgba(105, 73, 166, .12), transparent 30rem),
+    var(--bg);
+  color: var(--fg);
+  padding-top: 34px;
+}
+.wrap { max-width: 1180px; }
+.top { margin-bottom: 24px; padding: 0 2px 22px; border-bottom: 1px solid var(--line); }
+.top-row { align-items: end; }
+.brand { display: grid; gap: 7px; }
+.eyebrow { display: flex; align-items: center; gap: 9px; color: #70C9D8; font: 600 11px/1.2 var(--font-body); letter-spacing: .19em; }
+.eyebrow i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 12px rgba(85,214,161,.75); }
+h1 { color: #F2F7FC; font-size: clamp(38px, 6vw, 58px); letter-spacing: -.015em; }
+h1 em { color: var(--accent); font-style: normal; }
+.lede { max-width: 72ch; }
+.rota { height: 3px; margin-top: 20px; opacity: .9; box-shadow: 0 0 16px rgba(57,213,232,.18); }
+.top-tools { gap: 14px; }
+.linhas li { width: 26px; height: 26px; font-size: 15px; box-shadow: 0 0 0 1px rgba(255,255,255,.10); }
+.seg { border: 1px solid var(--line-strong); border-radius: 9px; background: rgba(8,16,27,.7); }
+.seg button { min-height: 34px; color: var(--muted); background: transparent; font-size: 13px; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: rgba(57,213,232,.15); color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+.layout { grid-template-columns: minmax(0, 1fr) 340px; gap: 22px; }
+.layout > section, .panel, .graph-wrap, .compare {
+  background: linear-gradient(145deg, rgba(19,31,47,.96), rgba(14,24,37,.96));
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 16px 44px rgba(0,0,0,.20), inset 0 1px 0 rgba(255,255,255,.025);
+}
+.layout > section { padding: clamp(14px, 2vw, 24px); min-width: 0; }
+.board { max-width: 620px; border: 2px solid #52708B; border-radius: 9px; background: #0B1420; box-shadow: 0 0 0 5px rgba(57,213,232,.035), 0 14px 34px rgba(0,0,0,.25); }
+.cell { border-color: #293B50; color: #EDF5FC; }
+.cell.tr { border-right-color: #718BA5; }
+.cell.tb { border-bottom-color: #718BA5; }
+.cell[data-kind="clue"] { filter: saturate(.9); }
+.cell[data-kind="found"] { color: var(--fg); }
+.legend { gap: 9px 16px; font-size: 13px; }
+.chip { border-color: var(--line-strong); background: #0B1420; }
+.panel { padding: 20px; gap: 18px; }
+.panel .block { gap: 12px; }
+.block + .block { border-top-color: var(--line); padding-top: 17px; }
+.label-row { color: #DDEAF5; font-size: 14px; }
+.label-row output { color: var(--accent); font-size: 34px; }
+input[type="range"] { accent-color: var(--accent); }
+.field label { color: #C9D8E7; font-size: 13px; }
+select { min-height: 44px; color: var(--fg); background: #0B1522; border: 1px solid var(--line-strong); border-radius: 9px; }
+.actions { gap: 8px; }
+.btn { min-height: 43px; color: #DDEAF5; background: #172638; border: 1px solid #38516B; border-radius: 9px; font-size: 14px; transition: background .18s ease, border-color .18s ease, transform .18s ease; }
+.btn:hover { background: #20364D; border-color: #5B829E; }
+.btn.primary { color: #04151C; background: var(--accent); border-color: var(--accent); font-weight: 700; box-shadow: 0 0 22px rgba(57,213,232,.13); }
+.btn.primary:hover { background: #70E6F1; filter: none; }
+.btn:active, .ib:active { transform: translateY(1px); }
+.stats { gap: 9px 12px; }
+.stats dt { color: var(--muted); font-size: 13px; }
+.stats dd { color: #EAF4FC; font-size: 19px; }
+.stats dd.ok { color: var(--ok); }
+.stats dd.bad { color: var(--bad); }
+#status { padding: 10px 11px; min-height: 0; border-left: 2px solid var(--accent); border-radius: 0 7px 7px 0; background: rgba(57,213,232,.055); font-size: 13px; }
+.graph-info { font-size: 13px; }
+.player, .pad { border-top-color: var(--line); }
+.ib { color: var(--fg); background: #172638; border: 1px solid #38516B; border-radius: 9px; }
+.ib:hover { background: #20364D; }
+.ib.play { color: #04151C; background: var(--accent); border-color: var(--accent); }
+.key { color: var(--fg); background: #0D1927; border: 1px solid #38516B; border-radius: 9px; }
+.key:hover { background: #1B3045; }
+.key .kr { color: var(--muted); }
+.graph-sec { margin-top: 30px; padding: 0; border: 0; }
+.graph-sec > h2, .graph-sec > .lede { margin-left: 3px; }
+.graph-wrap { grid-template-columns: minmax(0, 1.15fr) minmax(220px, .85fr); gap: 22px; padding: clamp(14px, 2vw, 24px); }
+#graphSvg { max-width: 640px; }
+.g-fundo { stroke: #7792AE; stroke-opacity: .18; }
+.gnode circle { fill: #102033; stroke: #6D849D; stroke-opacity: .65; }
+.gnode text { fill: #DCEAF7; }
+.key-list { font-size: 14px; }
+.key-list li { gap: 10px; }
+.key-list .fio { background: var(--accent); box-shadow: 0 0 9px rgba(57,213,232,.35); }
+.graph-wrap .note { padding-top: 12px; border-top: 1px solid var(--line); }
+.compare { margin-top: 30px; padding: clamp(16px, 2.4vw, 28px); }
+h2 { color: #EDF5FC; font-size: 30px; }
+h3.sub { color: #CDE0EF; font-size: 21px; }
+.sub-lede { color: var(--muted); }
+.cmp th, .cmp td { border-bottom-color: var(--line); }
+.cmp th { color: #8FA6BC; }
+.cmp td.num { color: #E5F1FA; }
+.cmp tr.sel-row td { background: rgba(57,213,232,.07); }
+.bar { background: #26394D; }
+.bar i { background: var(--accent); box-shadow: 0 0 8px rgba(57,213,232,.35); }
+.tag { font-size: 12px; }
+.note { color: #8FA3B8; }
+:focus-visible { outline-color: var(--focus) !important; }
+@media (max-width: 800px) {
+  body { padding-top: 20px; }
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .panel { padding: 17px; }
+  .graph-wrap { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 520px) {
+  .top-row { align-items: start; }
+  .top-tools { width: 100%; justify-content: space-between; }
+  .linhas { gap: 4px; }
+  .linhas li { width: 23px; height: 23px; font-size: 13px; }
+  .layout > section { padding: 12px; }
+  .panel { padding: 15px; }
+  .actions { grid-template-columns: 1fr 1fr; }
+  .compare { padding: 15px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+}
+
+</style>
+<script>
+  // Visual escolhido da última vez: "numeros" (padrão) ou "cores". O armazenamento pode falhar.
+  (function () {
+    var v = 'numeros';
+    try { var s = localStorage.getItem('sudoku-visual'); if (s === 'cores' || s === 'numeros') v = s; } catch (e) {}
+    document.documentElement.setAttribute('data-visual', v);
+  })();
+</script>
+
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div class="top-row">
+      <div class="brand"><span class="eyebrow">GRAPH COLORING LAB <i></i> EXPERIMENTO 01</span><h1>Sudoku <em>em Grafos</em></h1></div>
+      <div class="top-tools">
+        <ol class="linhas" aria-label="Cor de cada número, de 1 a 9">
+          <li data-d="1">1</li><li data-d="2">2</li><li data-d="3">3</li><li data-d="4">4</li><li data-d="5">5</li>
+          <li data-d="6">6</li><li data-d="7">7</li><li data-d="8">8</li><li data-d="9">9</li>
+        </ol>
+        <div class="seg" role="group" aria-label="Visual do tabuleiro">
+          <button type="button" data-v="numeros" aria-pressed="true">Números</button>
+          <button type="button" data-v="cores" aria-pressed="false">Cores</button>
+        </div>
+      </div>
+    </div>
+    <p class="lede"><span class="so-cores">Cada célula é um vértice e cada número representa uma cor. Resolver o Sudoku é encontrar uma coloração válida: vértices adjacentes não podem compartilhar a mesma cor.</span><span class="so-numeros">Cada célula é um vértice e cada número é uma cor. Resolver o jogo é colorir o grafo sem que dois vértices vizinhos repitam a cor.</span></p>
+    <div class="rota" aria-hidden="true"></div>
+  </header>
+
+  <div class="layout">
+    <section aria-label="Tabuleiro">
+      <div id="board" class="board" role="group" aria-label="Tabuleiro de Sudoku 9 por 9"></div>
+      <div class="legend">
+        <span><i class="chip clue" data-d="5">5</i> Pista inicial (vértice pré-colorido)</span>
+        <span><i class="chip found" data-d="7">7</i> Cor encontrada pelo algoritmo</span>
+      </div>
+
+      <div id="player" class="player" hidden>
+        <div class="player-bar">
+          <button id="pIni" class="ib" type="button" aria-label="Voltar ao início" title="Voltar ao início"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 5h2.5v14H6zM19 5v14l-9.5-7z" fill="currentColor"/></svg></button>
+          <button id="pVolta" class="ib" type="button" aria-label="Voltar um passo" title="Voltar um passo"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button id="pPlay" class="ib play" type="button" aria-label="Tocar" title="Tocar"></button>
+          <button id="pAvanca" class="ib" type="button" aria-label="Avançar um passo" title="Avançar um passo"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button id="pFim" class="ib" type="button" aria-label="Ir para o fim" title="Ir para o fim"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15.5 5H18v14h-2.5zM5 5v14l9.5-7z" fill="currentColor"/></svg></button>
+        </div>
+        <input type="range" id="pPos" min="0" max="0" value="0" aria-label="Posição na execução">
+        <div class="speed">
+          <label for="pVel">Velocidade</label>
+          <input type="range" id="pVel" min="0" max="100" value="45">
+          <output id="pVelOut" for="pVel"></output>
+        </div>
+        <p id="pTexto" class="ptxt"></p>
+        <p id="pCont" class="pcont"></p>
+        <p class="note"><span class="so-cores">Moldura preta: última cor testada. Listrado com número riscado: cor desfeita. Cor mais forte: preenchimento forçado.</span><span class="so-numeros">Moldura escura: última cor testada. Vermelho com número riscado: cor desfeita. Fundo verde: preenchimento forçado.</span> Pontilhado: os 20 vizinhos da última célula alterada, que são as arestas desse vértice no grafo.</p>
+      </div>
+
+      <div id="pad" class="pad" hidden>
+        <div id="padDigits" class="keys"></div>
+        <div class="pad-actions">
+          <button id="jDesfaz" class="btn" type="button">Desfazer</button>
+          <button id="jDica" class="btn" type="button">Dica</button>
+          <button id="jSair" class="btn" type="button">Sair</button>
+        </div>
+        <p id="jInfo" class="pcont"></p>
+        <p class="note"><i class="chip user" data-d="4">4</i> <span class="so-cores">Moldura colorida: sua jogada. Listrado: número repetido em células vizinhas, ou seja, uma aresta do grafo com as duas pontas da mesma cor. Fundo de cor suave: cor revelada por uma dica.</span><span class="so-numeros">Azul: sua jogada. Vermelho: número repetido em células vizinhas, ou seja, uma aresta do grafo com as duas pontas da mesma cor. Verde: cor revelada por uma dica.</span> Cada tecla mostra quantos daquele número ainda faltam.</p>
+      </div>
+    </section>
+
+    <aside class="panel" aria-label="Controles">
+      <div class="block">
+        <div class="label-row"><label for="k">Pistas iniciais</label><output id="kOut" for="k">30</output></div>
+        <input type="range" id="k" min="17" max="81" value="30">
+        <div class="scale"><span>17</span><span>81</span></div>
+        <div class="field">
+          <label for="alg">Algoritmo de coloração</label>
+          <select id="alg"></select>
+        </div>
+        <div class="actions">
+          <button id="gen" class="btn" type="button">Gerar tabuleiro</button>
+          <button id="solve" class="btn primary" type="button">Resolver</button>
+          <button id="play" class="btn wide" type="button">Jogar manualmente</button>
+          <button id="viz" class="btn wide" type="button">Ver passo a passo</button>
+          <button id="reset" class="btn wide" type="button">Limpar solução</button>
+        </div>
+      </div>
+
+      <div class="block">
+        <dl class="stats">
+          <dt>Tempo de execução</dt><dd id="sTime">—</dd>
+          <dt>Cores testadas</dt><dd id="sTries">—</dd>
+          <dt>Retrocessos</dt><dd id="sBack">—</dd>
+          <dt>Validação</dt><dd id="sValid">—</dd>
+        </dl>
+        <p id="status" aria-live="polite"></p>
+      </div>
+
+      <div class="block">
+        <p class="graph-info" id="graphInfo"></p>
+      </div>
+    </aside>
+  </div>
+
+  <section class="graph-sec" aria-labelledby="gTitle">
+    <h2 id="gTitle">O grafo do tabuleiro</h2>
+    <p class="lede"><span class="so-cores">Cada célula é um vértice e cada aresta representa uma restrição. Os 81 vértices estão agrupados pelos 9 blocos 3×3. Passe o mouse ou toque em um vértice para destacar seus 20 vizinhos.</span><span class="so-numeros">Cada célula é um vértice e cada aresta liga duas células que não podem ter o mesmo número. Os 81 vértices estão agrupados pelos 9 blocos 3×3, e o número fora do círculo indica o bloco. Passe o mouse ou toque num vértice para ver os seus 20 vizinhos.</span></p>
+    <div class="graph-wrap">
+      <svg id="graphSvg" viewBox="0 0 640 640" role="group" aria-label="Grafo do Sudoku: 81 vértices em círculo, agrupados por bloco, e 810 arestas"></svg>
+      <div>
+        <h3 class="sub" style="margin-top:0">Como ler</h3>
+        <ul class="key-list">
+          <li><i class="chip clue" data-d="2">2</i> Pista: vértice já colorido</li>
+          <li><i class="chip found" data-d="8">8</i> Cor encontrada pelo algoritmo</li>
+          <li><i class="chip user" data-d="6">6</i> Jogada sua</li>
+          <li><span class="fio"></span> Arestas do vértice em foco</li>
+          <li><span class="traco"></span> Aresta em conflito: as duas pontas têm a mesma cor</li>
+        </ul>
+        <p class="note">As linhas ao fundo representam as 810 arestas do grafo. A visualização acompanha o tabuleiro durante a resolução, a execução passo a passo e o jogo manual.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="compare" aria-labelledby="cmpTitle">
+    <h2 id="cmpTitle">Comparação de algoritmos</h2>
+    <p class="lede">Os três colorem o mesmo grafo, com as mesmas pistas. Muda a regra para escolher o próximo vértice e para descobrir cedo uma jogada sem saída.</p>
+    <h3 class="sub">Neste tabuleiro</h3>
+    <p id="cmpStatus" aria-live="polite"></p>
+    <div class="table-scroll"><table class="cmp" id="cmpTable"></table></div>
+    <div class="cmp-actions solo">
+      <button id="cmpOne" class="btn" type="button">Recalcular neste tabuleiro</button>
+    </div>
+
+    <h3 class="sub">Em vários tabuleiros</h3>
+    <p class="sub-lede">Gera 20 tabuleiros novos com o número de pistas do controle acima e roda os três algoritmos em cada um. A mediana mostra o caso típico e o pior tempo mostra a cauda.</p>
+    <div class="cmp-actions solo">
+      <button id="cmpMany" class="btn primary" type="button">Testar 20 tabuleiros novos</button>
+    </div>
+    <p id="cmpStatus2" aria-live="polite"></p>
+    <div class="table-scroll"><table class="cmp" id="cmpTable2"></table></div>
+    <p class="note">Tentativas são as cores testadas como decisão da busca. Na propagação, os vértices que só tinham uma cor livre são preenchidos sem contar como tentativa. As barras de tempo usam escala logarítmica, de 0,01 ms a 3 s.</p>
+  </section>
+</main>
+
+<script id="core">
+// ===== NÚCLEO: o Sudoku como grafo e a coloração por DSATUR com retrocesso =====
+
+const V = 81; // vértices: uma célula do tabuleiro cada (índice = linha*9 + coluna)
+
+// Lista de adjacência: duas células são vizinhas se estão na mesma linha, coluna ou bloco 3x3.
+const ADJ = (function construirGrafo() {
+  const adj = Array.from({ length: V }, () => []);
+  for (let a = 0; a < V; a++) {
+    const ra = (a / 9) | 0, ca = a % 9;
+    for (let b = 0; b < V; b++) {
+      if (a === b) continue;
+      const rb = (b / 9) | 0, cb = b % 9;
+      const mesmaLinha = ra === rb, mesmaColuna = ca === cb;
+      const mesmoBloco = ((ra / 3) | 0) === ((rb / 3) | 0) && ((ca / 3) | 0) === ((cb / 3) | 0);
+      if (mesmaLinha || mesmaColuna || mesmoBloco) adj[a].push(b);
+    }
+  }
+  return adj;
+})();
+const EDGES = ADJ.reduce((soma, lista) => soma + lista.length, 0) / 2; // 810
+
+// As 27 regiões (9 linhas, 9 colunas, 9 blocos), usadas só na validação.
+const GROUPS = (function () {
+  const g = [];
+  for (let i = 0; i < 9; i++) {
+    const linha = [], coluna = [], bloco = [];
+    for (let j = 0; j < 9; j++) {
+      linha.push(i * 9 + j);
+      coluna.push(j * 9 + i);
+      bloco.push((((i / 3) | 0) * 3 + ((j / 3) | 0)) * 9 + (i % 3) * 3 + (j % 3));
+    }
+    g.push(linha, coluna, bloco);
+  }
+  return g;
+})();
+
+function embaralhar(lista) {
+  for (let i = lista.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [lista[i], lista[j]] = [lista[j], lista[i]];
+  }
+  return lista;
+}
+
+const agora = (typeof performance !== 'undefined' && performance.now)
+  ? function () { return performance.now(); }
+  : function () { return Date.now(); };
+
+// Coloração de grafos com retrocesso, em três variações (opcoes.modo):
+//  'simples'    : vértices em ordem fixa (linha por linha), cores de 1 a 9.
+//  'dsatur'     : sempre o vértice de MAIOR saturação (mais cores distintas entre os vizinhos,
+//                 ou seja, menos opções restantes); empate: mais vizinhos sem cor.
+//  'propagacao' : DSATUR + propagação. Todo vértice que sobra com uma única cor livre é
+//                 colorido na hora, e uma jogada que deixa algum vértice sem cor é descartada
+//                 antes de seguir a busca.
+// inicial: vetor de 81 posições (0 = vértice sem cor, 1..9 = cor já atribuída / pista).
+function colorirGrafo(inicial, opcoes) {
+  opcoes = opcoes || {};
+  const limite = opcoes.limiteTentativas || 2000000;
+  const limiteMs = opcoes.limiteMs || Infinity; // tempo máximo da busca, em milissegundos
+  const modo = opcoes.modo || 'dsatur';
+  const propagar = modo === 'propagacao';
+  const sortear = !!opcoes.sortear; // ordem aleatória das cores (usado para gerar tabuleiros)
+  const t0 = agora();
+
+  // Rastro opcional das jogadas, para a visualização passo a passo. Cada evento vira um inteiro
+  // tipo*1000 + vértice*10 + cor, com tipo 0 = cor testada, 1 = preenchimento forçado pela
+  // propagação, 2 = cor desfeita (retrocesso) e 3 = preenchimento forçado desfeito.
+  const trace = opcoes.trace || null;
+  const traceMax = opcoes.traceMax || 200000;
+  let truncado = false;
+  function reg(tipo, v, c) {
+    if (!trace) return;
+    if (trace.length >= traceMax) { truncado = true; return; }
+    trace.push(tipo * 1000 + v * 10 + c);
+  }
+
+  const cor = inicial.slice();
+  const cont = new Uint8Array(V * 10); // cont[v*10 + c] = quantos vizinhos de v têm a cor c
+  const sat = new Uint8Array(V);       // sat[v] = quantas cores distintas aparecem entre os vizinhos de v
+  const trilha = [];                   // vértices coloridos pelo algoritmo, em ordem
+  let tentativas = 0, retrocessos = 0, abortou = false, faltam = 0, forcadas = 0;
+
+  function pintar(v, c) {
+    cor[v] = c;
+    const viz = ADJ[v];
+    for (let i = 0; i < viz.length; i++) {
+      if (cont[viz[i] * 10 + c]++ === 0) sat[viz[i]]++;
+    }
+  }
+  function despintar(v, c) {
+    cor[v] = 0;
+    const viz = ADJ[v];
+    for (let i = 0; i < viz.length; i++) {
+      if (--cont[viz[i] * 10 + c] === 0) sat[viz[i]]--;
+    }
+  }
+
+  for (let v = 0; v < V; v++) {
+    if (inicial[v]) pintar(v, inicial[v]); else faltam++;
+  }
+
+  function escolherVertice() {
+    if (modo === 'simples') {
+      for (let v = 0; v < V; v++) if (cor[v] === 0) return v;
+      return -1;
+    }
+    let melhor = -1, melhorSat = -1, melhorGrau = -1;
+    for (let v = 0; v < V; v++) {
+      if (cor[v] !== 0) continue;
+      const s = sat[v];
+      if (s < melhorSat) continue;
+      let grau = 0;
+      const viz = ADJ[v];
+      for (let i = 0; i < viz.length; i++) if (cor[viz[i]] === 0) grau++;
+      if (s > melhorSat || grau > melhorGrau) { melhor = v; melhorSat = s; melhorGrau = grau; }
+    }
+    return melhor;
+  }
+
+  // Propagação: colore vértices que só têm uma cor livre (saturação 8) e avisa se algum
+  // vértice ficou sem nenhuma cor (saturação 9). Os vértices pintados vão para "pintados",
+  // para que a busca possa desfazê-los ao retroceder.
+  function propagarForcados(pintados) {
+    let mudou = true;
+    while (mudou) {
+      mudou = false;
+      for (let u = 0; u < V; u++) {
+        if (cor[u] !== 0) continue;
+        if (sat[u] === 9) return false;
+        if (sat[u] === 8) {
+          let livre = 1;
+          while (cont[u * 10 + livre] !== 0) livre++;
+          pintar(u, livre);
+          trilha.push(u);
+          pintados.push(u);
+          forcadas++;
+          reg(1, u, livre);
+          mudou = true;
+        }
+      }
+    }
+    return true;
+  }
+
+  function buscar(restantes) {
+    if (restantes === 0) return true;
+    const v = escolherVertice();
+    if (sat[v] === 9) { retrocessos++; return false; } // nenhuma cor livre: beco sem saída
+    const opcoesCor = [];
+    for (let c = 1; c <= 9; c++) if (cont[v * 10 + c] === 0) opcoesCor.push(c);
+    if (sortear) embaralhar(opcoesCor);
+    for (const c of opcoesCor) {
+      if (++tentativas > limite) { abortou = true; return false; }
+      if ((tentativas & 1023) === 0 && agora() - t0 > limiteMs) { abortou = true; return false; }
+      pintar(v, c);
+      trilha.push(v);
+      const pintados = [v];
+      reg(0, v, c);
+      if ((!propagar || propagarForcados(pintados)) && buscar(restantes - pintados.length)) return true;
+      for (let i = pintados.length - 1; i >= 0; i--) {
+        trilha.pop();
+        reg(i === 0 ? 2 : 3, pintados[i], cor[pintados[i]]);
+        despintar(pintados[i], cor[pintados[i]]);
+      }
+      if (abortou) return false;
+    }
+    retrocessos++;
+    return false;
+  }
+
+  let semConflito = true, pintadosRaiz = 0;
+  if (propagar) {
+    const raiz = [];
+    semConflito = propagarForcados(raiz);
+    pintadosRaiz = raiz.length;
+  }
+  const resolvido = semConflito && buscar(faltam - pintadosRaiz);
+  return { resolvido, cor, tentativas, retrocessos, forcadas, abortou, truncado, ordem: resolvido ? trilha.slice() : [] };
+}
+
+// Tabuleiro completo e válido: primeira linha sorteada + coloração com cores em ordem aleatória.
+function gerarSolucaoCompleta() {
+  const inicio = new Array(V).fill(0);
+  const linha = embaralhar([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  for (let c = 0; c < 9; c++) inicio[c] = linha[c];
+  return colorirGrafo(inicio, { sortear: true }).cor;
+}
+
+// Revela k células sorteadas de uma solução completa: o tabuleiro sempre tem solução, por construção.
+function gerarTabuleiro(k) {
+  const completa = gerarSolucaoCompleta();
+  const escolhidas = embaralhar(Array.from({ length: V }, (_, i) => i)).slice(0, k);
+  const tabuleiro = new Array(V).fill(0);
+  escolhidas.forEach(function (i) { tabuleiro[i] = completa[i]; });
+  return { tabuleiro, completa };
+}
+
+// Validação independente do algoritmo: arestas, regiões e pistas.
+function validar(cor, tabuleiro) {
+  let vazias = 0, pistasAlteradas = 0, conflitos = 0, regioesOk = true;
+  for (let v = 0; v < V; v++) {
+    if (!(cor[v] >= 1 && cor[v] <= 9)) vazias++;
+    if (tabuleiro[v] && cor[v] !== tabuleiro[v]) pistasAlteradas++;
+    for (const u of ADJ[v]) if (u > v && cor[u] === cor[v]) conflitos++;
+  }
+  for (const g of GROUPS) {
+    const vistos = new Set(g.map(function (v) { return cor[v]; }));
+    if (vistos.size !== 9) regioesOk = false;
+  }
+  return { ok: vazias === 0 && pistasAlteradas === 0 && conflitos === 0 && regioesOk, vazias, pistasAlteradas, conflitos, regioesOk };
+}
+
+// Os três algoritmos que a página compara.
+const ALGORITMOS = [
+  { id: 'simples', nome: 'Backtracking simples', desc: 'Vértices em ordem fixa, linha por linha, e cores de 1 a 9.' },
+  { id: 'dsatur', nome: 'DSATUR + retrocesso', desc: 'Sempre o vértice com menos cores livres.' },
+  { id: 'propagacao', nome: 'DSATUR + propagação', desc: 'DSATUR, e quem tem uma única cor livre é colorido na hora.' }
+];
+// Tempo de uma coloração. A primeira execução de um tabuleiro costuma ser mais lenta (código ainda sendo otimizado,
+// memória sendo alocada), então, se ela for curta, repete-se a coloração mais 6 vezes e informa-se a mediana.
+// O resultado (tentativas, retrocessos, cores) é sempre o da primeira execução, e é o mesmo em todas, pois não há sorteio.
+function cronometrar(inicial, opcoes) {
+  const t0 = agora();
+  const r = colorirGrafo(inicial, opcoes);
+  const tempos = [agora() - t0];
+  if (!r.abortou && tempos[0] < 50) {
+    for (let i = 0; i < 6; i++) {
+      const a = agora();
+      colorirGrafo(inicial, opcoes);
+      tempos.push(agora() - a);
+    }
+  }
+  tempos.sort(function (x, y) { return x - y; });
+  return { r: r, ms: tempos[tempos.length >> 1] };
+}
+</script>
+
+<script id="ui">
+(function () {
+  const $ = function (s) { return document.querySelector(s); };
+  const fmtInt = function (n) { return n.toLocaleString('pt-BR'); };
+  const fmtMs = function (ms) {
+    if (ms < 0.1) return '< 0,1 ms';
+    if (ms >= 1000) return (ms / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' s';
+    return ms.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ms';
+  };
+
+  const boardEl = $('#board');
+  const kEl = $('#k');
+  const algEl = $('#alg');
+  const cells = [];
+  let estado = { tabuleiro: new Array(V).fill(0), resultado: null };
+
+  for (let i = 0; i < V; i++) {
+    const col = i % 9, lin = (i / 9) | 0;
+    const el = document.createElement('div');
+    el.className = 'cell' +
+      (col % 3 === 2 && col < 8 ? ' tr' : '') + (col === 8 ? ' nr' : '') +
+      (lin % 3 === 2 && lin < 8 ? ' tb' : '') + (lin === 8 ? ' nb' : '');
+    boardEl.appendChild(el);
+    cells.push(el);
+  }
+
+  function desenhar() {
+    const res = estado.resultado;
+    const posicao = {};
+    if (res) res.ordem.forEach(function (v, idx) { posicao[v] = idx; });
+    for (let i = 0; i < V; i++) {
+      const pista = estado.tabuleiro[i];
+      const achada = res && res.resolvido && !pista ? res.cor[i] : 0;
+      const d = pista || achada;
+      const el = cells[i];
+      el.classList.remove('cur', 'vz', 'ghost', 'forced', 'sel', 'conf');
+      el.textContent = d ? String(d) : '';
+      el.dataset.kind = pista ? 'clue' : (achada ? 'found' : 'empty');
+      if (d) { el.dataset.d = d; }
+      else { delete el.dataset.d; }
+      if (achada) el.style.setProperty('--delay', Math.min(posicao[i] * 7, 700) + 'ms');
+      const rotulo = 'Linha ' + (((i / 9) | 0) + 1) + ', coluna ' + ((i % 9) + 1);
+      el.setAttribute('aria-label', d ? rotulo + (pista ? ', pista ' : ', encontrado ') + d : rotulo + ', vazia');
+    }
+    const n = estado.tabuleiro.filter(Boolean).length;
+    $('#graphInfo').innerHTML = '<strong>' + V + '</strong> vértices · <strong>' + EDGES + '</strong> arestas · grau <strong>20</strong> · <strong>9</strong> cores · <strong>' + n + '</strong> vértices pré-coloridos';
+  }
+
+  function limparMetricas() {
+    $('#sTime').textContent = '—';
+    $('#sTries').textContent = '—';
+    $('#sBack').textContent = '—';
+    const v = $('#sValid'); v.textContent = '—'; v.className = '';
+  }
+
+  function gerar() {
+    sairVis();
+    sairJogo();
+    const k = parseInt(kEl.value, 10);
+    const g = gerarTabuleiro(k);
+    estado = { tabuleiro: g.tabuleiro, resultado: null };
+    boardEl.classList.remove('anim');
+    desenhar();
+    limparMetricas();
+    $('#status').textContent = 'Novo tabuleiro com ' + k + ' pistas em posições sorteadas.';
+    compararAuto();
+  }
+
+  function resolver() {
+    sairVis();
+    sairJogo();
+    if (estado.resultado && estado.resultado.resolvido) return;
+    const cr = cronometrar(estado.tabuleiro, { modo: algEl.value, limiteMs: 8000, limiteTentativas: Infinity });
+    const res = cr.r, dt = cr.ms;
+    estado.resultado = res;
+    atualizarLinhaSelecionada(res, dt);
+
+    $('#sTime').textContent = fmtMs(dt);
+    $('#sTries').textContent = fmtInt(res.tentativas);
+    $('#sBack').textContent = fmtInt(res.retrocessos);
+
+    const v = $('#sValid');
+    if (!res.resolvido) {
+      v.textContent = 'Sem solução'; v.className = 'bad';
+      $('#status').textContent = res.abortou
+        ? 'O limite de 8 s foi atingido antes de achar uma coloração. O DSATUR costuma resolver esse tabuleiro bem mais rápido.'
+        : 'Não existe coloração própria que respeite essas pistas.';
+      desenhar();
+      return;
+    }
+    const val = validar(res.cor, estado.tabuleiro);
+    v.textContent = val.ok ? 'Válida' : 'Inválida';
+    v.className = val.ok ? 'ok' : 'bad';
+    $('#status').textContent = val.ok
+      ? 'Coloração própria: nenhuma das ' + EDGES + ' arestas liga vértices da mesma cor, as 27 regiões têm os números de 1 a 9 e as pistas foram mantidas. O algoritmo coloriu ' + res.ordem.length + ' vértices.'
+      : 'A validação encontrou ' + val.conflitos + ' conflitos.';
+    boardEl.classList.add('anim');
+    desenhar();
+  }
+
+  function limpar() {
+    sairVis();
+    sairJogo();
+    estado.resultado = null;
+    boardEl.classList.remove('anim');
+    desenhar();
+    limparMetricas();
+    $('#status').textContent = 'Solução removida. As pistas continuam no tabuleiro.';
+  }
+
+  // ---- Seletor de algoritmo ----
+  ALGORITMOS.forEach(function (a) {
+    const o = document.createElement('option');
+    o.value = a.id;
+    o.textContent = a.nome;
+    algEl.appendChild(o);
+  });
+  algEl.value = 'dsatur';
+  algEl.addEventListener('change', function () {
+    limpar();
+    renderUm();
+    const a = ALGORITMOS.find(function (x) { return x.id === algEl.value; });
+    $('#status').textContent = a.nome + ': ' + a.desc + ' Clique em Resolver.';
+  });
+
+  // ---- Comparação de algoritmos ----
+  // Os algoritmos rodam num Web Worker (uma cópia do bloco "core"), então a página continua
+  // respondendo e o "calculando..." anima enquanto um algoritmo demora. Sem worker, roda direto.
+  const LIMITE_UM = 3000, LIMITE_LOTE = 1000, TAM_LOTE = 20, ESCALA_MAX = 3000;
+  const cmpTable = $('#cmpTable'), cmpStatus = $('#cmpStatus');
+  const cmpTable2 = $('#cmpTable2'), cmpStatus2 = $('#cmpStatus2');
+  const pausa = function () {
+    return new Promise(function (ok) { requestAnimationFrame(function () { setTimeout(ok, 0); }); });
+  };
+  const mediana = function (v) {
+    const s = v.slice().sort(function (a, b) { return a - b; });
+    const m = s.length >> 1;
+    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+  };
+
+  function executar(alg, tab, limiteMs) { // roda na própria página (plano B, sem worker)
+    const c = cronometrar(tab, { modo: alg.id, limiteMs: limiteMs, limiteTentativas: Infinity });
+    const r = c.r, ms = c.ms;
+    const ok = r.resolvido && validar(r.cor, tab).ok;
+    return { ms: ms, tentativas: r.tentativas, retrocessos: r.retrocessos, ok: ok, abortou: r.abortou };
+  }
+
+  let urlWorker = null;
+  try {
+    const fonte = document.getElementById('core').textContent + '\n' +
+      'self.onmessage = function (ev) {\n' +
+      '  const m = ev.data;\n' +
+      '  const c = cronometrar(m.tab, { modo: m.modo, limiteMs: m.limiteMs, limiteTentativas: Infinity });\n' +
+      '  const r = c.r, ms = c.ms;\n' +
+      '  const ok = r.resolvido && validar(r.cor, m.tab).ok;\n' +
+      '  self.postMessage({ ms: ms, tentativas: r.tentativas, retrocessos: r.retrocessos, ok: ok, abortou: r.abortou });\n' +
+      '};';
+    urlWorker = URL.createObjectURL(new Blob([fonte], { type: 'text/javascript' }));
+  } catch (e) { urlWorker = null; }
+
+  // Um executor guarda um worker e roda um algoritmo por vez; cancel() interrompe o que estiver rodando.
+  function criarExecutor() {
+    let w = null, temWorker = true;
+    return {
+      run: function (alg, tab, limiteMs) {
+        return new Promise(function (resolve) {
+          const direto = function () { pausa().then(function () { resolve(executar(alg, tab, limiteMs)); }); };
+          if (temWorker && !w) {
+            try { w = new Worker(urlWorker); } catch (e) { temWorker = false; w = null; }
+          }
+          if (!w) { direto(); return; }
+          w.onmessage = function (ev) { resolve(ev.data); };
+          w.onerror = function () { temWorker = false; w = null; direto(); };
+          w.postMessage({ tab: tab, modo: alg.id, limiteMs: limiteMs });
+        });
+      },
+      cancel: function () { if (w) { w.terminate(); w = null; } }
+    };
+  }
+  const exAuto = criarExecutor(), exLote = criarExecutor();
+
+  // "calculando." -> "calculando.." -> "calculando..."
+  let pontosTimer = null, pontosN = 1;
+  const pontos = function () { return '<span class="dots">' + '.'.repeat(pontosN) + '</span>'; };
+  function garantirPontos() {
+    if (pontosTimer) return;
+    pontosTimer = setInterval(function () {
+      const ds = document.querySelectorAll('.dots');
+      if (!ds.length) { clearInterval(pontosTimer); pontosTimer = null; return; }
+      pontosN = pontosN % 3 + 1;
+      const txt = '.'.repeat(pontosN);
+      ds.forEach(function (d) { d.textContent = txt; });
+    }, 400);
+  }
+
+  // Barra de tempo em escala logarítmica, de 0,01 ms até ESCALA_MAX ms.
+  function barra(ms, falhou) {
+    const piso = 0.01;
+    const f = Math.log(Math.max(ms, piso) / piso) / Math.log(ESCALA_MAX / piso);
+    const w = Math.max(2, Math.min(100, f * 100));
+    return '<div class="bar' + (falhou ? ' bad' : '') + '"><i style="width:' + w.toFixed(1) + '%"></i></div>';
+  }
+  function celulaAlg(alg) {
+    return '<td><div class="nome">' + alg.nome + '</div><div class="desc">' + alg.desc + '</div></td>';
+  }
+  function celulasResultado(r) {
+    const tag = r.ok ? '<span class="tag ok">Resolvido</span>'
+      : (r.abortou ? '<span class="tag bad">Limite de 3 s</span>' : '<span class="tag bad">Sem solução</span>');
+    return '<td class="num">' + fmtMs(r.ms) + barra(r.ms, !r.ok) + '</td>' +
+      '<td class="num">' + fmtInt(r.tentativas) + '</td>' +
+      '<td class="num">' + fmtInt(r.retrocessos) + '</td>' +
+      '<td>' + tag + '</td>';
+  }
+
+  // ---- Tabela do tabuleiro atual: atualiza sozinha a cada tabuleiro novo ----
+  let cmpUm = null, cmpToken = 0; // cmpUm = { chave, n, res: [um resultado por algoritmo ou null], pend }
+
+  function renderUm() {
+    const u = cmpUm;
+    if (!u) return;
+    let html = '<thead><tr><th>Algoritmo</th><th class="num">Tempo</th><th class="num">Tentativas</th><th class="num">Retrocessos</th><th>Resultado</th></tr></thead><tbody>';
+    let primeiraPendente = true;
+    ALGORITMOS.forEach(function (alg, j) {
+      const r = u.res[j];
+      let celulas;
+      if (r) celulas = celulasResultado(r);
+      else {
+        const rotulo = primeiraPendente ? 'calculando' + pontos() : 'na fila';
+        primeiraPendente = false;
+        celulas = '<td class="num"><span class="calc">' + rotulo + '</span></td><td class="num">—</td><td class="num">—</td><td></td>';
+      }
+      html += '<tr' + (alg.id === algEl.value ? ' class="sel-row"' : '') + '>' + celulaAlg(alg) + celulas + '</tr>';
+    });
+    cmpTable.innerHTML = html + '</tbody>';
+    cmpStatus.innerHTML = u.pend
+      ? 'Calculando a comparação' + pontos()
+      : 'Mesmo tabuleiro, com ' + u.n + ' pistas, para os três algoritmos. Limite de 3 s por algoritmo. A linha destacada é o algoritmo escolhido no seletor.';
+    if (u.pend) garantirPontos();
+  }
+
+  async function compararAuto() {
+    const tab = estado.tabuleiro.slice();
+    const chave = tab.join('');
+    if (cmpUm && cmpUm.chave === chave) { renderUm(); return; } // já calculado (ou em cálculo) para este tabuleiro
+    exAuto.cancel();
+    const meu = ++cmpToken;
+    cmpUm = { chave: chave, n: tab.filter(Boolean).length, res: ALGORITMOS.map(function () { return null; }), pend: true };
+    renderUm();
+    for (let j = 0; j < ALGORITMOS.length; j++) {
+      const r = await exAuto.run(ALGORITMOS[j], tab, LIMITE_UM);
+      if (meu !== cmpToken) return; // surgiu outro tabuleiro: descarta
+      cmpUm.res[j] = r;
+      renderUm();
+    }
+    cmpUm.pend = false;
+    renderUm();
+  }
+
+  // O Resolver mede o algoritmo escolhido na própria página; a linha dele na tabela passa a mostrar
+  // exatamente esses números, para o painel e a tabela concordarem.
+  function atualizarLinhaSelecionada(res, ms) {
+    if (!cmpUm || cmpUm.chave !== estado.tabuleiro.join('')) return;
+    const j = ALGORITMOS.findIndex(function (a) { return a.id === algEl.value; });
+    if (j < 0 || !cmpUm.res[j]) return;
+    const ok = res.resolvido && validar(res.cor, estado.tabuleiro).ok;
+    cmpUm.res[j] = { ms: ms, tentativas: res.tentativas, retrocessos: res.retrocessos, ok: ok, abortou: res.abortou };
+    renderUm();
+  }
+
+  // ---- Vários tabuleiros: mediana, pior tempo e quantos foram resolvidos ----
+  async function compararLote() {
+    const botao = $('#cmpMany');
+    botao.disabled = true;
+    const k = parseInt(kEl.value, 10);
+    const dados = ALGORITMOS.map(function () { return { t: [], tent: [], ok: 0 }; });
+    cmpTable2.innerHTML = '';
+    garantirPontos();
+    for (let i = 0; i < TAM_LOTE; i++) {
+      cmpStatus2.innerHTML = 'Tabuleiro ' + (i + 1) + ' de ' + TAM_LOTE + ', calculando' + pontos();
+      const tab = gerarTabuleiro(k).tabuleiro;
+      for (let j = 0; j < ALGORITMOS.length; j++) {
+        const r = await exLote.run(ALGORITMOS[j], tab, LIMITE_LOTE);
+        dados[j].t.push(r.ok ? r.ms : LIMITE_LOTE);
+        dados[j].tent.push(r.tentativas);
+        if (r.ok) dados[j].ok++;
+      }
+    }
+    let html = '<thead><tr><th>Algoritmo</th><th class="num">Tempo mediano</th><th class="num">Pior tempo</th><th class="num">Tentativas (mediana)</th><th>Resolvidos</th></tr></thead><tbody>';
+    ALGORITMOS.forEach(function (alg, j) {
+      const d = dados[j];
+      const pior = Math.max.apply(null, d.t);
+      const todos = d.ok === TAM_LOTE;
+      html += '<tr>' + celulaAlg(alg) +
+        '<td class="num">' + fmtMs(mediana(d.t)) + barra(mediana(d.t), false) + '</td>' +
+        '<td class="num">' + fmtMs(pior) + barra(pior, !todos) + '</td>' +
+        '<td class="num">' + fmtInt(Math.round(mediana(d.tent))) + '</td>' +
+        '<td><span class="tag ' + (todos ? 'ok' : 'bad') + '">' + d.ok + ' de ' + TAM_LOTE + '</span></td></tr>';
+    });
+    cmpTable2.innerHTML = html + '</tbody>';
+    cmpStatus2.textContent = TAM_LOTE + ' tabuleiros novos com ' + k + ' pistas cada. Limite de 1 s por execução: quem estoura o limite conta como não resolvido, com tempo de 1 s.';
+    botao.disabled = false;
+  }
+
+  $('#cmpOne').addEventListener('click', function () { cmpUm = null; compararAuto(); });
+  $('#cmpMany').addEventListener('click', compararLote);
+
+  // ---- Visualização passo a passo ----
+  // O resolvedor registra cada jogada num vetor de eventos (tipo*1000 + vértice*10 + cor):
+  // 0 = cor testada, 1 = preenchimento forçado, 2 = cor desfeita (retrocesso), 3 = forçado desfeito.
+  // Todo evento tem inverso, então o player anda nos dois sentidos e pula para qualquer ponto.
+  const TRACE_MAX = 200000;
+  const player = $('#player'), pPos = $('#pPos'), pTexto = $('#pTexto'), pCont = $('#pCont');
+  const pVel = $('#pVel'), pVelOut = $('#pVelOut'), pPlay = $('#pPlay');
+  const pBtns = { ini: $('#pIni'), volta: $('#pVolta'), avanca: $('#pAvanca'), fim: $('#pFim') };
+  const ICO_PLAY = '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>';
+  const ICO_PAUSE = '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg>';
+  let vis = null;
+
+  const taxa = function () { return Math.round(2 * Math.pow(500, pVel.value / 100)); }; // 2 a 1000 passos/s
+  const decodificar = function (e) { const r = e % 1000; return { t: (e / 1000) | 0, v: (r / 10) | 0, c: r % 10 }; };
+  const nomeCelula = function (v) { return 'linha ' + (((v / 9) | 0) + 1) + ', coluna ' + ((v % 9) + 1); };
+
+  function descrever(e) {
+    if (e.t === 0) return 'Testa a cor ' + e.c + ' na ' + nomeCelula(e.v) + '.';
+    if (e.t === 1) return 'A ' + nomeCelula(e.v) + ' só tinha a cor ' + e.c + ' livre, então foi preenchida na hora.';
+    if (e.t === 2) return 'Beco sem saída: a cor ' + e.c + ' sai da ' + nomeCelula(e.v) + ' (retrocesso).';
+    return 'A ' + nomeCelula(e.v) + ' volta a ficar vazia, pois dependia da jogada desfeita.';
+  }
+
+  function aplicar(i) {
+    const e = decodificar(vis.ev[i]);
+    if (e.t >= 2) { vis.vet[e.v] = 0; vis.forc[e.v] = 0; if (e.t === 2) vis.cDesf++; }
+    else { vis.vet[e.v] = e.c; vis.forc[e.v] = e.t; if (e.t === 0) vis.cTest++; else vis.cForc++; }
+  }
+  function desfazer(i) {
+    const e = decodificar(vis.ev[i]);
+    if (e.t >= 2) { vis.vet[e.v] = e.c; vis.forc[e.v] = e.t === 3 ? 1 : 0; if (e.t === 2) vis.cDesf--; }
+    else { vis.vet[e.v] = 0; vis.forc[e.v] = 0; if (e.t === 0) vis.cTest--; else vis.cForc--; }
+  }
+  function reiniciarVis() {
+    vis.vet = vis.tab.slice();
+    vis.forc = new Uint8Array(V);
+    vis.cTest = vis.cDesf = vis.cForc = 0;
+    vis.pos = 0;
+  }
+  function irPara(p) {
+    p = Math.max(0, Math.min(vis.total, p));
+    if (p === vis.pos) return;
+    if (p > vis.pos) { while (vis.pos < p) aplicar(vis.pos++); }
+    else if (vis.pos - p <= p) { while (vis.pos > p) desfazer(--vis.pos); }
+    else { reiniciarVis(); while (vis.pos < p) aplicar(vis.pos++); }
+    renderVis();
+  }
+
+  function atualizarControles() {
+    pBtns.ini.disabled = pBtns.volta.disabled = vis.pos === 0;
+    pBtns.avanca.disabled = pBtns.fim.disabled = vis.pos === vis.total;
+    pPlay.innerHTML = vis.rodando ? ICO_PAUSE : ICO_PLAY;
+    pPlay.setAttribute('aria-label', vis.rodando ? 'Pausar' : 'Tocar');
+    pPlay.title = vis.rodando ? 'Pausar' : 'Tocar';
+  }
+
+  function fimVis() {
+    const status = $('#status'), valid = $('#sValid');
+    if (vis.truncado) {
+      status.textContent = 'Esta busca passa de ' + fmtInt(TRACE_MAX) + ' passos, então a animação mostra só os primeiros. Compare com o DSATUR, que resolve esse tabuleiro com muito menos jogadas.';
+    } else if (vis.resolvido) {
+      const r = validar(vis.vet, vis.tab);
+      valid.textContent = r.ok ? 'Válida' : 'Inválida';
+      valid.className = r.ok ? 'ok' : 'bad';
+      status.textContent = r.ok
+        ? 'Coloração completa. Nenhuma das ' + EDGES + ' arestas liga células da mesma cor e as pistas foram mantidas.'
+        : 'A validação encontrou conflitos.';
+    } else {
+      status.textContent = vis.abortou
+        ? 'O limite de 8 s foi atingido antes de achar uma coloração.'
+        : 'Todas as cores possíveis foram desfeitas: esse tabuleiro não tem solução.';
+    }
+  }
+
+  function renderVis() {
+    const e = vis.pos > 0 ? decodificar(vis.ev[vis.pos - 1]) : null;
+    const viz = new Set(e ? ADJ[e.v] : []);
+    for (let i = 0; i < V; i++) {
+      const el = cells[i], pista = vis.tab[i], atual = vis.vet[i];
+      const fantasma = !!e && e.t >= 2 && e.v === i;
+      const d = pista || atual || (fantasma ? e.c : 0);
+      el.textContent = d ? String(d) : '';
+      el.dataset.kind = pista ? 'clue' : (atual ? 'found' : 'empty');
+      if (pista || atual) { el.dataset.d = d; }
+      else { delete el.dataset.d; }
+      el.classList.toggle('cur', !!e && e.t < 2 && e.v === i);
+      el.classList.toggle('ghost', fantasma);
+      el.classList.toggle('forced', !!vis.forc[i] && !pista);
+      el.classList.toggle('vz', viz.has(i));
+      el.setAttribute('aria-label', nomeCelula(i).replace(/^l/, 'L') + (d ? (pista ? ', pista ' : ', ') + d : ', vazia'));
+    }
+    pPos.value = vis.pos;
+    pTexto.textContent = e ? descrever(e) : 'Tabuleiro só com as pistas. Use Tocar ou Avançar.';
+    pCont.textContent = 'Passo ' + fmtInt(vis.pos) + ' de ' + fmtInt(vis.total) + ' · ' + fmtInt(vis.cTest) + ' cores testadas · ' +
+      fmtInt(vis.cDesf) + ' desfeitas' + (vis.modo === 'propagacao' ? ' · ' + fmtInt(vis.cForc) + ' forçadas' : '');
+    atualizarControles();
+    if (vis.pos === vis.total) fimVis();
+  }
+
+  function quadro(t) {
+    if (!vis || !vis.rodando) return;
+    const dt = Math.min(0.1, (t - vis.ult) / 1000);
+    vis.ult = t;
+    vis.acc += dt * taxa();
+    const n = Math.floor(vis.acc);
+    if (n > 0) { vis.acc -= n; irPara(vis.pos + n); }
+    if (vis.pos >= vis.total) { parar(); return; }
+    requestAnimationFrame(quadro);
+  }
+  function tocar() {
+    if (!vis || vis.total === 0) return;
+    if (vis.pos >= vis.total) irPara(0);
+    vis.rodando = true;
+    vis.acc = 1; // o primeiro passo acontece na hora
+    vis.ult = performance.now();
+    atualizarControles();
+    requestAnimationFrame(quadro);
+  }
+  function parar() {
+    if (!vis) return;
+    vis.rodando = false;
+    atualizarControles();
+  }
+  function sairVis() {
+    if (!vis) return;
+    vis.rodando = false;
+    vis = null;
+    player.hidden = true;
+    desenhar();
+  }
+
+  function iniciarVis() {
+    sairVis();
+    sairJogo();
+    estado.resultado = null;
+    boardEl.classList.remove('anim');
+    limparMetricas();
+    const tab = estado.tabuleiro.slice();
+    const ev = [];
+    const modo = algEl.value;
+    const res = colorirGrafo(tab, { modo: modo, limiteMs: 8000, limiteTentativas: Infinity, trace: ev, traceMax: TRACE_MAX });
+    desenhar();
+    if (ev.length === 0) {
+      $('#status').textContent = 'Todas as células já são pistas, então não há nada para colorir.';
+      return;
+    }
+    vis = { ev: ev, total: ev.length, tab: tab, modo: modo, resolvido: res.resolvido, truncado: res.truncado, abortou: res.abortou,
+            vet: null, forc: null, cTest: 0, cDesf: 0, cForc: 0, pos: 0, rodando: false, acc: 0, ult: 0 };
+    reiniciarVis();
+    pPos.max = vis.total;
+    player.hidden = false;
+    const a = ALGORITMOS.find(function (x) { return x.id === modo; });
+    $('#status').textContent = 'Reproduzindo: ' + a.nome + '.';
+    renderVis();
+    tocar();
+    // Em tela estreita os botões ficam abaixo do tabuleiro: volta a vista para ele.
+    if (window.innerWidth <= 800) boardEl.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+
+  pVelOut.textContent = taxa() + ' passos/s';
+  pVel.addEventListener('input', function () { pVelOut.textContent = taxa() + ' passos/s'; });
+  // Todos os controles ignoram o clique quando não há execução carregada.
+  const comVis = function (fn) { return function () { if (vis) fn(); }; };
+  pPlay.addEventListener('click', comVis(function () { if (vis.rodando) parar(); else tocar(); }));
+  pBtns.ini.addEventListener('click', comVis(function () { parar(); irPara(0); }));
+  pBtns.volta.addEventListener('click', comVis(function () { parar(); irPara(vis.pos - 1); }));
+  pBtns.avanca.addEventListener('click', comVis(function () { parar(); irPara(vis.pos + 1); }));
+  pBtns.fim.addEventListener('click', comVis(function () { parar(); irPara(vis.total); }));
+  pPos.addEventListener('input', comVis(function () { parar(); irPara(parseInt(pPos.value, 10)); }));
+  $('#viz').addEventListener('click', iniciarVis);
+
+  // ---- Jogar manualmente ----
+  // O jogador colore os vértices vazios. Uma aresta do grafo "em conflito" é um par de células
+  // vizinhas (mesma linha, coluna ou bloco) com o mesmo número; o jogo termina quando não resta
+  // célula vazia nem aresta em conflito, ou seja, quando a coloração é própria e completa.
+  const pad = $('#pad'), padDigits = $('#padDigits'), jInfo = $('#jInfo');
+  let jogo = null;
+  const fmtTempo = function (s) { return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+
+  for (let d = 1; d <= 9; d++) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'key';
+    b.dataset.d = d;
+    b.innerHTML = '<span class="kd">' + d + '</span><span class="kr"></span>';
+    padDigits.appendChild(b);
+  }
+  const apagarBtn = document.createElement('button');
+  apagarBtn.type = 'button';
+  apagarBtn.className = 'key erase';
+  apagarBtn.innerHTML = '<span class="kd">Apagar</span><span class="kr">célula</span>';
+  padDigits.appendChild(apagarBtn);
+
+  const digito = function (i) { return jogo.tab[i] || jogo.dica[i] || jogo.vet[i] || 0; };
+  const travada = function (i) { return !!(jogo.tab[i] || jogo.dica[i]); }; // pista ou dica
+  const dizer = function (txt) { $('#status').textContent = txt; };
+
+  function conflitos() {
+    const marca = new Uint8Array(V);
+    let arestas = 0;
+    for (let v = 0; v < V; v++) {
+      const d = digito(v);
+      if (!d) continue;
+      for (const u of ADJ[v]) {
+        if (u > v && digito(u) === d) { marca[v] = marca[u] = 1; arestas++; }
+      }
+    }
+    return { marca: marca, arestas: arestas };
+  }
+
+  function atualizarInfo() {
+    const n = jogo.arestas;
+    jInfo.textContent = 'Tempo ' + fmtTempo(jogo.seg) + ' · ' + jogo.vazias + (jogo.vazias === 1 ? ' vazia' : ' vazias') +
+      ' · ' + n + (n === 1 ? ' conflito' : ' conflitos') + ' · ' + jogo.nDicas + (jogo.nDicas === 1 ? ' dica' : ' dicas');
+  }
+
+  function renderJogo() {
+    const c = conflitos();
+    const sel = jogo.sel;
+    const viz = new Set(sel >= 0 ? ADJ[sel] : []);
+    const cont = new Array(10).fill(0);
+    let vazias = 0;
+    for (let i = 0; i < V; i++) {
+      const el = cells[i], d = digito(i);
+      const tipo = jogo.tab[i] ? 'clue' : (jogo.dica[i] ? 'found' : (jogo.vet[i] ? 'user' : 'empty'));
+      if (d) cont[d]++; else vazias++;
+      el.textContent = d ? String(d) : '';
+      el.dataset.kind = tipo;
+      if (d) { el.dataset.d = d; }
+      else { delete el.dataset.d; }
+      el.classList.toggle('sel', i === sel);
+      el.classList.toggle('vz', viz.has(i));
+      el.classList.toggle('conf', !!c.marca[i]);
+      el.setAttribute('aria-label', nomeCelula(i).replace(/^l/, 'L') + (d ? (tipo === 'clue' ? ', pista ' : ', ') + d : ', vazia') + (c.marca[i] ? ', em conflito' : ''));
+    }
+    padDigits.querySelectorAll('.key[data-d]').forEach(function (b) {
+      const falta = Math.max(0, 9 - cont[b.dataset.d]);
+      b.querySelector('.kr').textContent = falta ? 'faltam ' + falta : 'completo';
+      b.classList.toggle('zero', falta === 0);
+      b.setAttribute('aria-label', 'Colocar o número ' + b.dataset.d + (falta ? ', faltam ' + falta : ', já completo'));
+    });
+    jogo.vazias = vazias;
+    jogo.arestas = c.arestas;
+    atualizarInfo();
+
+    if (!jogo.fim && vazias === 0 && c.arestas === 0) {
+      const completa = [];
+      for (let i = 0; i < V; i++) completa.push(digito(i));
+      if (validar(completa, jogo.tab).ok) {
+        jogo.fim = true;
+        clearInterval(jogo.timer);
+        jogo.seg = Math.floor((Date.now() - jogo.t0) / 1000);
+        atualizarInfo();
+        const v = $('#sValid');
+        v.textContent = 'Válida';
+        v.className = 'ok';
+        dizer('Você colorou o grafo! Nenhuma das ' + EDGES + ' arestas liga células da mesma cor. Tempo: ' + fmtTempo(jogo.seg) +
+          ', com ' + jogo.nDicas + (jogo.nDicas === 1 ? ' dica.' : ' dicas.'));
+      }
+    }
+  }
+
+  function selecionar(i) {
+    gSticky = -1;
+    jogo.sel = i;
+    renderJogo();
+    boardEl.focus({ preventScroll: true });
+  }
+  function colocar(d) {
+    if (!jogo || jogo.fim) return;
+    if (jogo.sel < 0) { dizer('Toque em uma célula antes de escolher o número.'); return; }
+    const i = jogo.sel;
+    if (travada(i)) { dizer('Essa célula é uma pista ou uma dica e não pode mudar.'); return; }
+    const antes = jogo.vet[i];
+    if (antes === d) return;
+    jogo.hist.push([i, antes]);
+    jogo.vet[i] = d;
+    renderJogo();
+  }
+  function apagarCelula() { colocar(0); }
+  function desfazerJogada() {
+    if (!jogo || jogo.fim) return;
+    while (jogo.hist.length) {
+      const h = jogo.hist.pop();
+      if (travada(h[0])) continue;
+      jogo.vet[h[0]] = h[1];
+      jogo.sel = h[0];
+      renderJogo();
+      return;
+    }
+    dizer('Não há jogada para desfazer.');
+  }
+
+  // Dica: o algoritmo resolve o tabuleiro com as pistas, as dicas anteriores e as jogadas
+  // suas que não estão em conflito, e revela a cor de uma célula (a selecionada, se estiver livre).
+  function dica() {
+    if (!jogo || jogo.fim) return;
+    const c = conflitos();
+    const base = [], soPistas = [];
+    for (let i = 0; i < V; i++) {
+      soPistas.push(jogo.tab[i] || jogo.dica[i]);
+      base.push(soPistas[i] || (jogo.vet[i] && !c.marca[i] ? jogo.vet[i] : 0));
+    }
+    const opcoes = { modo: 'propagacao', limiteMs: 1500, limiteTentativas: Infinity };
+    let res = colorirGrafo(base, opcoes);
+    let aviso = '';
+    if (!res.resolvido) {
+      res = colorirGrafo(soPistas, opcoes);
+      aviso = 'Alguma jogada sua impede a solução, então a dica usou só as pistas. ';
+      if (!res.resolvido) { dizer('Não consegui achar uma solução a partir desse tabuleiro.'); return; }
+    }
+    let alvo = -1;
+    if (jogo.sel >= 0 && !travada(jogo.sel)) alvo = jogo.sel;
+    else {
+      const livres = [];
+      for (let i = 0; i < V; i++) if (!digito(i)) livres.push(i);
+      if (livres.length) alvo = livres[Math.floor(Math.random() * livres.length)];
+    }
+    if (alvo < 0) { dizer('Não há célula vazia para a dica. Confira as células em vermelho.'); return; }
+    jogo.dica[alvo] = res.cor[alvo];
+    jogo.vet[alvo] = 0;
+    jogo.nDicas++;
+    jogo.sel = alvo;
+    renderJogo();
+    if (!jogo.fim) dizer(aviso + 'Dica: a ' + nomeCelula(alvo) + ' recebe o número ' + res.cor[alvo] + '.');
+  }
+
+  function iniciarJogo() {
+    sairVis();
+    sairJogo();
+    if (estado.tabuleiro.every(Boolean)) { dizer('Todas as células já são pistas, então não há nada para jogar.'); return; }
+    estado.resultado = null;
+    boardEl.classList.remove('anim');
+    limparMetricas();
+    jogo = { tab: estado.tabuleiro.slice(), vet: new Array(V).fill(0), dica: new Array(V).fill(0), sel: -1, hist: [],
+             nDicas: 0, fim: false, t0: Date.now(), seg: 0, vazias: 0, arestas: 0, timer: null };
+    jogo.timer = setInterval(function () {
+      if (jogo && !jogo.fim) { jogo.seg = Math.floor((Date.now() - jogo.t0) / 1000); atualizarInfo(); }
+    }, 1000);
+    boardEl.tabIndex = 0;
+    pad.hidden = false;
+    dizer('Toque numa célula e escolha um número. As células com conflito repetem a cor de uma vizinha no grafo.');
+    renderJogo();
+    if (window.innerWidth <= 800) boardEl.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+  function sairJogo() {
+    if (!jogo) return;
+    clearInterval(jogo.timer);
+    jogo = null;
+    pad.hidden = true;
+    boardEl.removeAttribute('tabindex');
+    desenhar();
+  }
+
+  boardEl.addEventListener('click', function (e) {
+    const el = e.target.closest('.cell');
+    if (jogo && el) selecionar(cells.indexOf(el));
+  });
+  boardEl.addEventListener('keydown', function (e) {
+    if (!jogo) return;
+    if (e.key >= '1' && e.key <= '9') { colocar(parseInt(e.key, 10)); e.preventDefault(); }
+    else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') { apagarCelula(); e.preventDefault(); }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { desfazerJogada(); e.preventDefault(); }
+    else if (e.key.indexOf('Arrow') === 0) {
+      e.preventDefault();
+      const i = jogo.sel < 0 ? 40 : jogo.sel;
+      let l = (i / 9) | 0, c = i % 9;
+      if (jogo.sel >= 0) {
+        if (e.key === 'ArrowUp') l = Math.max(0, l - 1);
+        if (e.key === 'ArrowDown') l = Math.min(8, l + 1);
+        if (e.key === 'ArrowLeft') c = Math.max(0, c - 1);
+        if (e.key === 'ArrowRight') c = Math.min(8, c + 1);
+      }
+      selecionar(l * 9 + c);
+    }
+  });
+  padDigits.addEventListener('click', function (e) {
+    const b = e.target.closest('.key');
+    if (!jogo || !b) return;
+    if (b === apagarBtn) apagarCelula(); else colocar(parseInt(b.dataset.d, 10));
+  });
+  $('#jDesfaz').addEventListener('click', desfazerJogada);
+  $('#jDica').addEventListener('click', dica);
+  $('#jSair').addEventListener('click', function () { sairJogo(); dizer('Você saiu do jogo. As pistas continuam no tabuleiro.'); });
+  $('#play').addEventListener('click', iniciarJogo);
+
+  // ---- Desenho do grafo ----
+  // 81 vértices em círculo, agrupados pelos 9 blocos 3x3. As 810 arestas aparecem bem finas e, ao
+  // focar um vértice (mouse, toque, teclado ou a célula selecionada no tabuleiro), as 20 arestas dele
+  // ganham a cor do seu número. Vizinhos com o mesmo número ficam tracejados: é um conflito.
+  // O desenho lê o estado direto das células do tabuleiro, então acompanha qualquer modo.
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const gSvg = $('#graphSvg');
+  const CX = 320, CY = 320, RAIO = 262, NR = 8.2;
+  const gPos = [];
+  for (let i = 0; i < V; i++) {
+    const l = (i / 9) | 0, c = i % 9;
+    const bloco = ((l / 3) | 0) * 3 + ((c / 3) | 0), j = (l % 3) * 3 + (c % 3);
+    const ang = -Math.PI / 2 + (bloco + 0.07 + 0.86 * (j + 0.5) / 9) * (2 * Math.PI / 9);
+    gPos.push({ x: CX + RAIO * Math.cos(ang), y: CY + RAIO * Math.sin(ang) });
+  }
+  function criarSvg(tag, attrs, pai) {
+    const e = document.createElementNS(SVGNS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (pai) pai.appendChild(e);
+    return e;
+  }
+  let dFundo = '';
+  for (let a = 0; a < V; a++) {
+    for (const b of ADJ[a]) {
+      if (b > a) dFundo += 'M' + gPos[a].x.toFixed(1) + ' ' + gPos[a].y.toFixed(1) + 'L' + gPos[b].x.toFixed(1) + ' ' + gPos[b].y.toFixed(1);
+    }
+  }
+  criarSvg('path', { d: dFundo, class: 'g-fundo' }, gSvg);
+  const gFoco = criarSvg('g', { class: 'g-foco' }, gSvg);
+  for (let b = 0; b < 9; b++) {
+    const ang = -Math.PI / 2 + (b + 0.5) * (2 * Math.PI / 9);
+    const t = criarSvg('text', { x: (CX + (RAIO + 32) * Math.cos(ang)).toFixed(1), y: (CY + (RAIO + 32) * Math.sin(ang)).toFixed(1), class: 'g-bloco' }, gSvg);
+    t.textContent = String(b + 1);
+  }
+  const gNos = [];
+  for (let i = 0; i < V; i++) {
+    const g = criarSvg('g', { class: 'gnode', 'data-i': i, tabindex: 0, role: 'button' }, gSvg);
+    criarSvg('circle', { cx: gPos[i].x.toFixed(1), cy: gPos[i].y.toFixed(1), r: NR }, g);
+    const t = criarSvg('text', { x: gPos[i].x.toFixed(1), y: gPos[i].y.toFixed(1) }, g);
+    const ti = criarSvg('title', {}, g);
+    gNos.push({ g: g, t: t, ti: ti });
+  }
+
+  let gHover = -1, gSticky = -1, gAnt = [], gAg = 0;
+  const focoBoard = function () {
+    const e = boardEl.querySelector('.cell.sel, .cell.cur, .cell.ghost');
+    return e ? cells.indexOf(e) : -1;
+  };
+  function atualizarGrafo() {
+    gAg = 0;
+    for (let i = 0; i < V; i++) {
+      const c = cells[i], n = gNos[i];
+      const d = c.dataset.d || '', k = c.dataset.kind || 'empty';
+      if (d) n.g.setAttribute('data-d', d); else n.g.removeAttribute('data-d');
+      n.g.setAttribute('data-kind', k);
+      n.g.classList.toggle('conf', c.classList.contains('conf'));
+      if (n.t.textContent !== d) n.t.textContent = d;
+      const rotulo = nomeCelula(i).replace(/^l/, 'L') + (d ? ': ' + d : ', vazia');
+      if (n.ti.textContent !== rotulo) { n.ti.textContent = rotulo; n.g.setAttribute('aria-label', rotulo); }
+    }
+    const fb = focoBoard();
+    const f = gHover >= 0 ? gHover : (fb >= 0 ? fb : gSticky);
+    gAnt.forEach(function (i) { gNos[i].g.classList.remove('foco', 'viz'); });
+    gAnt = [];
+    gFoco.textContent = '';
+    gSvg.classList.toggle('tem-foco', f >= 0);
+    if (f < 0) { gFoco.removeAttribute('data-d'); return; }
+    const df = cells[f].dataset.d || '';
+    if (df) gFoco.setAttribute('data-d', df); else gFoco.removeAttribute('data-d');
+    gNos[f].g.classList.add('foco');
+    gAnt.push(f);
+    for (const u of ADJ[f]) {
+      const igual = !!df && cells[u].dataset.d === df;
+      criarSvg('line', { x1: gPos[f].x.toFixed(1), y1: gPos[f].y.toFixed(1), x2: gPos[u].x.toFixed(1), y2: gPos[u].y.toFixed(1), class: igual ? 'igual' : '' }, gFoco);
+      gNos[u].g.classList.add('viz');
+      gAnt.push(u);
+    }
+  }
+  function agendarGrafo() { if (!gAg) gAg = requestAnimationFrame(atualizarGrafo); }
+  new MutationObserver(agendarGrafo).observe(boardEl, {
+    subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['data-d', 'data-kind', 'class']
+  });
+
+  const noDe = function (alvo) {
+    const n = alvo.closest ? alvo.closest('.gnode') : null;
+    return n ? parseInt(n.getAttribute('data-i'), 10) : -1;
+  };
+  gSvg.addEventListener('pointerover', function (e) {
+    const i = noDe(e.target);
+    if (i !== gHover) { gHover = i; agendarGrafo(); }
+  });
+  gSvg.addEventListener('pointerleave', function () { if (gHover !== -1) { gHover = -1; agendarGrafo(); } });
+  gSvg.addEventListener('focusin', function (e) { gHover = noDe(e.target); agendarGrafo(); });
+  gSvg.addEventListener('focusout', function () { gHover = -1; agendarGrafo(); });
+  gSvg.addEventListener('click', function (e) {
+    const i = noDe(e.target);
+    if (i < 0) gSticky = -1;
+    else if (jogo) selecionar(i);
+    else gSticky = gSticky === i ? -1 : i;
+    agendarGrafo();
+  });
+  gSvg.addEventListener('keydown', function (e) {
+    if ((e.key === 'Enter' || e.key === ' ') && noDe(e.target) >= 0) {
+      e.preventDefault();
+      e.target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    }
+  });
+  agendarGrafo();
+
+  // ---- Visual: números ou cores ----
+  // Só muda o estilo (o atributo data-visual na raiz); a lógica e os dados são os mesmos.
+  function aplicarVisual(v, salvar) {
+    document.documentElement.setAttribute('data-visual', v);
+    document.querySelectorAll('.seg button').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-v') === v));
+    });
+    if (salvar) { try { localStorage.setItem('sudoku-visual', v); } catch (e) { /* sem armazenamento: tudo bem */ } }
+  }
+  document.querySelectorAll('.seg button').forEach(function (b) {
+    b.addEventListener('click', function () { aplicarVisual(b.getAttribute('data-v'), true); });
+  });
+  aplicarVisual(document.documentElement.getAttribute('data-visual') || 'numeros', false);
+
+  kEl.addEventListener('input', function () { $('#kOut').textContent = kEl.value; });
+  $('#gen').addEventListener('click', gerar);
+  $('#solve').addEventListener('click', resolver);
+  $('#reset').addEventListener('click', limpar);
+
+  gerar();
+  $('#status').textContent = 'Ajuste o número de pistas, gere um tabuleiro e clique em Resolver.';
+})();
+</script>
+</body>
+</html>
